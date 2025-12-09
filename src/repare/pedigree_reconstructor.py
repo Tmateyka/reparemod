@@ -29,6 +29,8 @@ class PedigreeReconstructor:
         plot: bool = True,
         write_alternate_pedigrees: bool = False,
         random_seed: Any = 42,
+	third_degree_mode: str = "tiebreak",
+	relation_priority: str = "lex"
     ) -> None:
         relations_path = Path(relations_path)
         nodes_path = Path(nodes_path)
@@ -49,7 +51,9 @@ class PedigreeReconstructor:
         # Whether to write corrected relations and plots of alternate final pedigrees
         self._write_alternate_pedigrees = write_alternate_pedigrees
         self._random_seed = random_seed
+        self._third_degree_mode = third_degree_mode
         self._rng = random.Random(self._random_seed)
+        self._relation_priority = relation_priority
         self._validate_arguments()
 
         # Maximum number of times to run the algorithm if no valid pedigree is found
@@ -949,14 +953,25 @@ class PedigreeReconstructor:
         strikes = []
         third_degree_strikes = []
         counts: defaultdict[int, int] = defaultdict(int)
+
+        filtered_pedigrees = []
         for pedigree in new_potential_pedigrees:
             num_strikes, _ = pedigree.count_inconsistencies(
                 self._pair_to_constraints, pair_to_relations_so_far, check_half_siblings
             )
             num_third_degree_strikes = pedigree.count_third_degree_inconsistencies(self._pair_to_constraints)
+
+            # HARD mode: discard any pedigree that violates a 3rd-degree relation
+            if self._third_degree_mode == "hard" and num_third_degree_strikes > 0:
+                continue
+
+            filtered_pedigrees.append(pedigree)
             strikes.append(num_strikes)
             third_degree_strikes.append(num_third_degree_strikes)
             counts[num_strikes] += 1
+
+        new_potential_pedigrees = filtered_pedigrees
+
         logger.info(f"Strike counts before pruning: {str(dict(sorted(counts.items())))}")
 
         def epsilon_greedy_sample(
@@ -996,23 +1011,41 @@ class PedigreeReconstructor:
             )
         else:
             # Final iteration
-            best_pedigrees = [
-                pedigree
-                for pedigree, num_strikes in zip(new_potential_pedigrees, strikes, strict=True)
-                if num_strikes == min(strikes)
-            ]
-            # Use 3rd-degree strikes as tiebreaker
-            third_degree_strikes = [
-                pedigree.count_third_degree_inconsistencies(self._pair_to_constraints) for pedigree in best_pedigrees
-            ]
+            if not new_potential_pedigrees:
+                raise ValueError("No candidate pedigrees remain after pruning.")
 
-            self._final_pedigrees.extend(
-                [
+            if self._third_degree_mode == "strict":
+                # Choose pedigree(s) minimizing (strikes + 3rd-degree strikes)
+                combined = [s + t for s, t in zip(strikes, third_degree_strikes, strict=True)]
+                best_score = min(combined)
+                self._final_pedigrees.extend(
+                    [
+                        pedigree
+                        for pedigree, score in zip(new_potential_pedigrees, combined, strict=True)
+                        if score == best_score
+                    ]
+                )
+
+            else:
+                # Default behavior: minimize strikes, then tiebreak with 3rd-degree strikes
+                best_pedigrees = [
                     pedigree
-                    for pedigree, num_strikes in zip(best_pedigrees, third_degree_strikes, strict=True)
-                    if num_strikes == min(third_degree_strikes)
+                    for pedigree, num_strikes in zip(new_potential_pedigrees, strikes, strict=True)
+                    if num_strikes == min(strikes)
                 ]
-            )
+
+                third_degree_strikes_best = [
+                    pedigree.count_third_degree_inconsistencies(self._pair_to_constraints) for pedigree in best_pedigrees
+                ]
+
+                self._final_pedigrees.extend(
+                    [
+                        pedigree
+                        for pedigree, n3 in zip(best_pedigrees, third_degree_strikes_best, strict=True)
+                        if n3 == min(third_degree_strikes_best)
+                    ]
+                )
+
             self._final_strike_counts = []
             self._final_strike_logs = []
             for pedigree in self._final_pedigrees:

@@ -40,6 +40,28 @@ def parse_arguments():
     parser.add_argument(
         "-w", "--write_alternates", action="store_true", help="Write outputs of alternate pedigrees to disk."
     )
+    parser.add_argument(
+        "--third-degree-mode",
+        choices=["tiebreak", "strict", "hard"],
+        default="tiebreak",
+        help=(
+            "How to treat 3rd-degree relations: "
+            "tiebreak=use only to break ties (default); "
+            "strict=include 3rd-degree inconsistencies in primary score; "
+            "hard=discard pedigrees with any 3rd-degree inconsistency."
+        ),
+    )
+    parser.add_argument(
+        "--relation-priority",
+        choices=["lex", "legacy"],
+        default="lex",
+        help=(
+            "How to rank candidate pedigrees. "
+            "lex = prioritize preserving 1st-degree over 2nd over 3rd "
+            "(rank by broken_1st, broken_2nd, broken_3rd); "
+            "legacy = original behavior (minimize total strikes, 3rd-degree as tiebreak)."
+        ),
+    )
     parser.add_argument("-v", "--verbose", action="store_true", help="Enable verbose output (INFO-level logging).")
     return parser.parse_args()
 
@@ -63,6 +85,8 @@ def main():
             plot=args.do_not_plot,
             write_alternate_pedigrees=args.write_alternates,
             random_seed=args.seed,
+            third_degree_mode=args.third_degree_mode,
+            relation_priority=args.relation_priority,
         )
         pedigree_reconstructor.find_best_pedigree()
     print(f"Finished pedigree reconstruction. Outputs written to {output_dir.resolve()}.")

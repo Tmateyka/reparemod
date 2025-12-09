@@ -30,6 +30,8 @@ class PedigreeReconstructor:
         write_alternate_pedigrees: bool = False,
         random_seed: Any = 42,
 	third_degree_mode: str = "tiebreak",
+        score_mode: str = "legacy",
+        kin_llr_other_penalty: float = 3.0,
 	relation_priority: str = "lex"
     ) -> None:
         relations_path = Path(relations_path)
@@ -40,6 +42,8 @@ class PedigreeReconstructor:
         self._process_node_data()
         self._validate_relation_data(relations_path)
         self._process_relation_data()
+        self._score_mode = score_mode
+        self._kin_llr_other_penalty = float(kin_llr_other_penalty)
 
         self._outputs_dir = outputs_dir
         # Number of pedigrees to downsample to after each iteration of algorithm

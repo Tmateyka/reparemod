@@ -62,6 +62,19 @@ def parse_arguments():
             "legacy = original behavior (minimize total strikes, 3rd-degree as tiebreak)."
         ),
     )
+    parser.add_argument(
+        "--score-mode",
+        choices=["legacy", "kin_llr"],
+        default="legacy",
+        help="legacy=original strike-based scoring; kin_llr=score using KIN LLR penalties.",
+    )
+    parser.add_argument(
+        "--kin-llr-other-penalty",
+        type=float,
+        default=3.0,
+        help="Extra penalty when implied degree matches neither KIN best nor second guess. Default 3.0.",
+    )
+
     parser.add_argument("-v", "--verbose", action="store_true", help="Enable verbose output (INFO-level logging).")
     return parser.parse_args()
 
@@ -87,6 +100,8 @@ def main():
             random_seed=args.seed,
             third_degree_mode=args.third_degree_mode,
             relation_priority=args.relation_priority,
+            score_mode=args.score_mode,
+            kin_llr_other_penalty=args.kin_llr_other_penalty,
         )
         pedigree_reconstructor.find_best_pedigree()
     print(f"Finished pedigree reconstruction. Outputs written to {output_dir.resolve()}.")
